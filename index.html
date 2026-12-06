@@ -26,6 +26,10 @@ h1{font-size:21px;margin:6px 0 4px;background:linear-gradient(90deg,#fff,#a5b4fc
 .card.bad{border-color:#f87171}
 label{display:block;font-size:13px;color:#e0e7ff;margin-bottom:4px}
 input,textarea{width:100%;background:transparent;border:0;outline:0;color:#fff;font:inherit;font-size:16px;padding:6px 0;resize:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 2px;direction:ltr}
+.chip{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#e0e7ff;border-radius:999px;padding:9px 16px;font:inherit;font-size:14px;cursor:pointer;transition:all .2s}
+.chip.on{background:linear-gradient(90deg,#06b6d4,#7c3aed);border-color:transparent;color:#fff;transform:scale(1.05);box-shadow:0 4px 16px rgba(124,58,237,.5)}
+.chip.on::before{content:"✓ "}
 .err{color:#fca5a5;font-size:12px}
 #go{width:100%;border:0;border-radius:16px;padding:16px;margin-top:6px;font:inherit;font-size:17px;font-weight:bold;color:#fff;cursor:pointer;background:linear-gradient(90deg,#06b6d4,#7c3aed,#ec4899,#06b6d4);background-size:300% 100%;box-shadow:0 10px 30px rgba(124,58,237,.45);animation:slide 5s linear infinite,pulse 2.4s ease-in-out infinite;transition:transform .15s}
 #go:active{transform:scale(.96)}
@@ -58,29 +62,45 @@ var tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#0f0c29"); tg.setBackgroundColor("#0f0c29"); } catch(e){} }
 function hap(t){ try { tg.HapticFeedback.notificationOccurred(t); } catch(e){} }
 
+var OPTS = ["Google","Facebook","Link 3","Link number","Twitter"];
 var FIELDS = [
-  {k:"code",  t:"✅ کد اکانت :", num:1},
-  {k:"range", t:"🔝 رنج :", num:1},
   {k:"elite", t:"♾ سیزن های الایت :", num:1},
-  {k:"linked",t:"🔐 لینک شده :"},
+  {k:"linked",t:"🔐 لینک شده (یک یا چند گزینه) :", multi:1},
   {k:"desc",  t:"💎 توضیحات :", area:1},
-  {k:"price", t:"❗ قیمت اکانت :", num:1}
+  {k:"price", t:"❗ قیمت پیشنهادی :", num:1}
 ];
+var sel = {};
 var MAX_FAILS = 3, fails = 0;
 var D = {"۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9","٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9"};
 function norm(s){ return s.trim().replace(/[۰-۹٠-٩]/g, function(c){ return D[c]; }); }
 function valid(f, v){ return f.num ? /^[0-9]+$/.test(v) : v.length > 0; }
-function val(f){ var v = document.getElementById(f.k).value; return f.num ? norm(v) : v.trim(); }
+function val(f){ if (f.multi) return sel[f.k] || []; var v = document.getElementById(f.k).value; return f.num ? norm(v) : v.trim(); }
 
 var box = document.getElementById("f");
 FIELDS.forEach(function(f, i){
   var c = document.createElement("div"); c.className = "card"; c.id = "c_" + f.k; c.style.animationDelay = (i * 0.08) + "s";
-  var l = document.createElement("label"); l.htmlFor = f.k; l.textContent = f.t;
-  var el = document.createElement(f.area ? "textarea" : "input");
-  el.id = f.k; el.autocomplete = "off"; if (f.area) el.rows = 3; else if (f.num) el.inputMode = "numeric";
-  el.oninput = progress;
+  var l = document.createElement("label"); l.textContent = f.t; if (!f.multi) l.htmlFor = f.k; c.appendChild(l);
+  if (f.multi) {
+    sel[f.k] = [];
+    var w = document.createElement("div"); w.className = "chips";
+    OPTS.forEach(function(o){
+      var b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = o;
+      b.onclick = function(){
+        b.classList.toggle("on");
+        sel[f.k] = OPTS.filter(function(x){ return x === o ? b.classList.contains("on") : sel[f.k].indexOf(x) > -1; });
+        try { tg.HapticFeedback.selectionChanged(); } catch(e){}
+        progress();
+      };
+      w.appendChild(b);
+    });
+    c.appendChild(w);
+  } else {
+    var el = document.createElement(f.area ? "textarea" : "input");
+    el.id = f.k; el.autocomplete = "off"; if (f.area) el.rows = 3; else if (f.num) el.inputMode = "numeric";
+    el.oninput = progress; c.appendChild(el);
+  }
   var e = document.createElement("div"); e.className = "err"; e.id = "e_" + f.k;
-  c.appendChild(l); c.appendChild(el); c.appendChild(e); box.appendChild(c);
+  c.appendChild(e); box.appendChild(c);
 });
 function progress(){
   var n = 0; FIELDS.forEach(function(f){ if (valid(f, val(f))) n++; });
@@ -104,7 +124,7 @@ document.getElementById("go").onclick = function(){
   FIELDS.forEach(function(f){
     var v = val(f), good = valid(f, v), c = document.getElementById("c_" + f.k);
     c.classList.toggle("bad", !good);
-    document.getElementById("e_" + f.k).textContent = good ? "" : (f.num ? "فقط عدد وارد کنید" : "این بخش را پر کنید");
+    document.getElementById("e_" + f.k).textContent = good ? "" : (f.multi ? "حداقل یک گزینه انتخاب کنید" : f.num ? "فقط عدد وارد کنید" : "این بخش را پر کنید");
     if (!good) { ok = false; c.animate([{transform:"translateX(0)"},{transform:"translateX(-7px)"},{transform:"translateX(7px)"},{transform:"translateX(0)"}], {duration:320}); }
     else data[f.k] = v;
   });
